@@ -179,40 +179,27 @@ jobs:
 
           print("HLS media playlist lookup patched")
           PY
-      - name: Enable native HLS debug logging
+           - name: Enable native HLS debug logging
         run: |
           python3 <<'PY'
           from pathlib import Path
 
-          root = Path("app/src/main/cpp")
-          count = 0
+          path = Path("app/src/main/cpp/native_bridge.cpp")
+          source = path.read_text()
 
-          for path in root.rglob("*"):
-              if path.suffix not in (".cpp", ".c", ".h"):
-                  continue
+          old = "raop_set_log_level(ctx->raop, 3); /* INFO */"
+          new = "raop_set_log_level(ctx->raop, 7); /* DEBUG */"
 
-              if "third_party" in path.parts:
-                  continue
+          if source.count(old) != 1:
+              raise RuntimeError("Expected native log setting not found")
 
-              source = path.read_text()
-              import re
+          source = source.replace(old, new, 1)
+          path.write_text(source)
 
-              updated, n = re.subn(
-                  r'(raop_set_log_level\s*\([^,]+,\s*)LOGGER_INFO',
-                  r'\g<1>LOGGER_DEBUG',
-                  source
-              )
-
-              if n:
-                  path.write_text(updated)
-                  count += n
-                  print("Patched:", path)
-
-          if count == 0:
-              raise RuntimeError("Native log configuration not found")
-
-          print("Debug logging enabled")
+          print("SUCCESS: Native DEBUG logging enabled")
+          print("UxPlay log level changed from 3 to 7")
           PY
+
 
       - name: Setup Java
         uses: actions/setup-java@v4
