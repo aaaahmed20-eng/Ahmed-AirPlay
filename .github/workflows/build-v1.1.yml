@@ -1,4 +1,4 @@
-name: Build Ahmed AirPlay V1.1
+name: Build Ahmed AirPlay V1.2
 
 on:
   workflow_dispatch:
@@ -107,6 +107,35 @@ jobs:
           print("HLS playlist patch applied successfully")
           PY
 
+      - name: Fix HLS master playlist routing
+        run: |
+          python3 <<'PY'
+          from pathlib import Path
+
+          path = Path(
+              "app/src/main/cpp/third_party/UxPlay/lib/http_handlers.h"
+          )
+
+          source = path.read_text()
+
+          old = 'if (!strcmp(url, "/master.m3u8")){'
+
+          new = (
+              'if (!strcmp(url, "/master.m3u8") || '
+              '!strncmp(url, "/master.m3u8?", '
+              'sizeof("/master.m3u8?") - 1)) {'
+          )
+
+          if source.count(old) != 1:
+              raise RuntimeError("Expected HLS handler not found")
+
+          source = source.replace(old, new, 1)
+          path.write_text(source)
+
+          print("HLS master playlist routing fixed")
+          PY
+
+
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
@@ -129,7 +158,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Ahmed-AirPlay-V1.1
+          name: Ahmed-AirPlay-V1.2
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 7
