@@ -1,5 +1,4 @@
-name: Build Ahmed AirPlay V1.3_Debug
-
+name: Build Ahmed AirPlay V1.3 Debug
 on:
   workflow_dispatch:
 
@@ -179,7 +178,7 @@ jobs:
 
           print("HLS media playlist lookup patched")
           PY
-           - name: Enable native HLS debug logging
+      - name: Enable native HLS debug logging
         run: |
           python3 <<'PY'
           from pathlib import Path
@@ -190,14 +189,12 @@ jobs:
           old = "raop_set_log_level(ctx->raop, 3); /* INFO */"
           new = "raop_set_log_level(ctx->raop, 7); /* DEBUG */"
 
-          if source.count(old) != 1:
-              raise RuntimeError("Expected native log setting not found")
+          assert source.count(old) == 1, "Log setting not found"
 
           source = source.replace(old, new, 1)
           path.write_text(source)
 
           print("SUCCESS: Native DEBUG logging enabled")
-          print("UxPlay log level changed from 3 to 7")
           PY
 
 
@@ -223,7 +220,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: V1.3-Debug
+          name: Ahmed-AirPlay-V1.3-Debug
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 7
