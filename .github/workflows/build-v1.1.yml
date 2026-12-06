@@ -1,4 +1,4 @@
-name: Build Ahmed AirPlay V1.3
+name: Build Ahmed AirPlay V1.3_Debug
 
 on:
   workflow_dispatch:
@@ -179,6 +179,40 @@ jobs:
 
           print("HLS media playlist lookup patched")
           PY
+      - name: Enable native HLS debug logging
+        run: |
+          python3 <<'PY'
+          from pathlib import Path
+
+          root = Path("app/src/main/cpp")
+          count = 0
+
+          for path in root.rglob("*"):
+              if path.suffix not in (".cpp", ".c", ".h"):
+                  continue
+
+              if "third_party" in path.parts:
+                  continue
+
+              source = path.read_text()
+              import re
+
+              updated, n = re.subn(
+                  r'(raop_set_log_level\s*\([^,]+,\s*)LOGGER_INFO',
+                  r'\g<1>LOGGER_DEBUG',
+                  source
+              )
+
+              if n:
+                  path.write_text(updated)
+                  count += n
+                  print("Patched:", path)
+
+          if count == 0:
+              raise RuntimeError("Native log configuration not found")
+
+          print("Debug logging enabled")
+          PY
 
       - name: Setup Java
         uses: actions/setup-java@v4
@@ -202,7 +236,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Ahmed-AirPlay-V1.3
+          name: V1.3-Debug
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 7
