@@ -1,0 +1,135 @@
+name: Build Ahmed AirPlay V1.1
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Fix UxPlay HLS playlist
+        run: |
+          python3 <<'PY'
+          from pathlib import Path
+
+          path = Path(
+              "app/src/main/cpp/third_party/UxPlay/lib/airplay_video.c"
+          )
+
+          source = path.read_text()
+
+          start = source.index("char *adjust_master_playlist (")
+          end = source.index(
+              "char *adjust_yt_condensed_playlist(", start
+          )
+
+          replacement = r'''
+          char *adjust_master_playlist(
+              char *fcup_response_data,
+              int fcup_response_datalen,
+              const char *uri_prefix,
+              char *uri_local_prefix) {
+
+              if (!fcup_response_data || fcup_response_datalen < 0 ||
+                  !uri_prefix || !uri_local_prefix) {
+                  return NULL;
+              }
+
+              size_t input_len = (size_t)fcup_response_datalen;
+              size_t prefix_len = strlen(uri_prefix);
+              size_t local_len = strlen(uri_local_prefix);
+              size_t output_len = 0;
+              size_t i = 0;
+
+              while (i < input_len) {
+                  size_t add = 1;
+
+                  if (prefix_len > 0 &&
+                      prefix_len <= input_len - i &&
+                      memcmp(fcup_response_data + i,
+                             uri_prefix, prefix_len) == 0) {
+                      add = local_len;
+                      i += prefix_len;
+                  } else {
+                      i++;
+                  }
+
+                  if (add > (size_t)-1 - output_len - 1) {
+                      return NULL;
+                  }
+
+                  output_len += add;
+              }
+
+              char *result = malloc(output_len + 1);
+              if (!result) {
+                  return NULL;
+              }
+
+              i = 0;
+              size_t pos = 0;
+
+              while (i < input_len) {
+                  if (prefix_len > 0 &&
+                      prefix_len <= input_len - i &&
+                      memcmp(fcup_response_data + i,
+                             uri_prefix, prefix_len) == 0) {
+
+                      memcpy(result + pos,
+                             uri_local_prefix, local_len);
+
+                      pos += local_len;
+                      i += prefix_len;
+
+                  } else {
+                      result[pos++] = fcup_response_data[i++];
+                  }
+              }
+
+              result[pos] = '\0';
+              return result;
+          }
+
+          '''
+
+          source = source[:start] + replacement + source[end:]
+          path.write_text(source)
+
+          print("HLS playlist patch applied successfully")
+          PY
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install Android NDK
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.0.12077973"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Make Gradle executable
+        run: chmod +x gradlew
+
+      - name: Build Debug APK
+        run: ./gradlew assembleDebug --stacktrace
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ahmed-AirPlay-V1.1
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7
