@@ -1,0 +1,39 @@
+name: Export Full Source Code
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout full source
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Find relevant code
+        run: |
+          echo "=== HLS Playlist ==="
+          grep -RIn --exclude-dir=.git "adjust_master_playlist" app || true
+
+          echo "=== Video Renderer ==="
+          grep -RIn --exclude-dir=.git "releaseOutputBuffer" app || true
+
+          echo "=== Submodules ==="
+          git submodule status --recursive
+
+      - name: Create source archive
+        run: |
+          tar --exclude=.git -czf Ahmed-AirPlay-Source.tar.gz app
+
+      - name: Upload source code
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ahmed-AirPlay-Source
+          path: Ahmed-AirPlay-Source.tar.gz
+          retention-days: 7
