@@ -1,4 +1,4 @@
-name: Build Ahmed AirPlay V1.2
+name: Build Ahmed AirPlay V1.3
 
 on:
   workflow_dispatch:
@@ -135,6 +135,50 @@ jobs:
           print("HLS master playlist routing fixed")
           PY
 
+      - name: Fix HLS media playlist lookup
+        run: |
+          python3 <<'PY'
+          from pathlib import Path
+
+          path = Path(
+              "app/src/main/cpp/third_party/UxPlay/lib/airplay_video.c"
+          )
+
+          source = path.read_text()
+
+          old = '''if (strstr(media_data_store[i].uri, uri)) {'''
+
+          new = '''const char *stored = media_data_store[i].uri;
+                  if (!stored || !uri) {
+                      continue;
+                  }
+
+                  size_t requested_len = strcspn(uri, "?");
+                  size_t stored_len = strcspn(stored, "?");
+
+                  bool exact_match = strstr(stored, uri) != NULL;
+
+                  bool path_match =
+                      requested_len > 0 &&
+                      stored_len >= requested_len &&
+                      memcmp(
+                          stored + stored_len - requested_len,
+                          uri,
+                          requested_len
+                      ) == 0;
+
+                  if (exact_match || path_match) {'''
+
+          if source.count(old) != 1:
+              raise RuntimeError(
+                  "Expected media playlist lookup not found"
+              )
+
+          source = source.replace(old, new, 1)
+          path.write_text(source)
+
+          print("HLS media playlist lookup patched")
+          PY
 
       - name: Setup Java
         uses: actions/setup-java@v4
@@ -158,7 +202,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Ahmed-AirPlay-V1.2
+          name: Ahmed-AirPlay-V1.3
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 7
